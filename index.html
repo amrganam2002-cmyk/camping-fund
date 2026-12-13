@@ -10,6 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-title" content="التخييم">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -234,6 +235,8 @@
   .undo-bar button{display:inline-flex; align-items:center; gap:6px; border:0; border-radius:10px; padding:8px 14px; font-weight:800; color:#2a1e00;
                    background:linear-gradient(135deg,#FFD758,#F2B824); white-space:nowrap}
   .undo-bar span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .install-btn{color:#2a1e00; font-weight:800; border:0; background:linear-gradient(135deg,#FFD758,#F2B824)}
+  .install-btn[hidden]{display:none}
   .undo-top{color:var(--gold); border-color:rgba(255,215,88,.4); background:rgba(255,215,88,.08)}
   .undo-top:hover:not(:disabled){background:rgba(255,215,88,.16)}
   .undo-top:disabled{opacity:.4; cursor:default; color:var(--muted); border-color:var(--line); background:var(--panel)}
@@ -338,6 +341,7 @@
     </div>
     <div class="top-btns">
       <button class="ghost rate-tab" id="openRate" title="تعديل سعر الدولار"><span data-ic="dollar"></span>الدولار = <b id="rateLabel">15,500</b></button>
+      <button class="ghost install-btn" id="installBtn" hidden><span data-ic="download"></span>ثبّت التطبيق</button>
       <button class="ghost undo-top edit-only" id="undoTop" onclick="doUndo()" disabled><span data-ic="undo"></span>تراجع</button>
       <button class="ghost" id="openSettings"><span data-ic="sliders"></span>الإعدادات</button>
       <button class="ghost theme-btn" id="themeBtn" title="بدّل بين الوضع الفاتح والغامق"></button>
@@ -570,9 +574,18 @@ function defaults(){
 /* ---------- الوضع: تعديل (الملف عالكمبيوتر) أو عرض بس (الموقع المنشور) ---------- */
 // على GitHub الموقع دايماً "للعرض بس": البيانات بتجي من data.enc.json المشفّر،
 // والمفتاح بآخر الرابط (#k=...) وما بيوصل لأي سيرفر.
-const KEY_MATCH = location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
+// المفتاح: من الرابط (#k=…)، ومنحفظه عالجهاز لحتى التطبيق المثبّت يفتح بلا ما يحتاج الرابط كل مرة
+const VIEW_KEY_STORE = 'camping-view-key';
+const HASH_KEY = (location.hash.match(/k=([A-Za-z0-9_-]{20,})/) || [])[1] || '';
+let storedKey = ''; try { storedKey = localStorage.getItem(VIEW_KEY_STORE) || ''; } catch {}
+if (HASH_KEY && HASH_KEY !== storedKey) { try { localStorage.setItem(VIEW_KEY_STORE, HASH_KEY); } catch {} }
+const KEY_VAL = HASH_KEY || (location.protocol !== 'file:' ? storedKey : '');
+const KEY_MATCH = KEY_VAL ? [null, KEY_VAL] : null;
 const REMOTE = !!KEY_MATCH || location.protocol !== 'file:';      // البيانات من GitHub (مشفّرة)
-const ADMIN = REMOTE && /(^|[#&])admin(&|$)/.test(location.hash); // وضع المدير: تعديل وحفظ على GitHub
+// وضع المدير: من الرابط (&admin)، ومنتذكّره عالجهاز إذا انفتح التطبيق بلا رابط (بلا الرمز ما بيقدر يحفظ شي أصلاً)
+const HASH_ADMIN = /(^|[#&])admin(&|$)/.test(location.hash);
+let storedAdmin = false; try { storedAdmin = localStorage.getItem('camping-admin') === '1'; if (HASH_ADMIN) localStorage.setItem('camping-admin', '1'); else if (HASH_KEY) localStorage.removeItem('camping-admin'); } catch {}
+const ADMIN = REMOTE && (HASH_ADMIN || (!HASH_KEY && storedAdmin));
 const VIEW = REMOTE && !ADMIN;                                    // للعرض بس
 if (VIEW) document.documentElement.classList.add('view');
 if (ADMIN) document.documentElement.classList.add('admin');
@@ -1018,6 +1031,7 @@ async function encryptData(data){
   return { v:1, iv: toB64u(iv), ct: toB64u(ct), updated: new Date().toISOString() };
 }
 function useData(data, updated){
+  if (updated) lastUpdated = updated;
   S = data; S.settings = { ...DEF_SETTINGS, ...S.settings }; sortPeople();
   if (updated) { const d = new Date(updated); $('viewBadge').title = `آخر تحديث: ${d.getDate()} ${MONTHS_AR[d.getMonth()]} ${d.getFullYear()}`; }
   document.documentElement.classList.remove('loading');
@@ -1130,6 +1144,45 @@ if (REMOTE) {
 } else {
   render();
 }
+
+/* ---------- تحديث البيانات لحالها عند المشاهدين ---------- */
+// كل دقيقة، وكل ما يرجع حدا يفتح التطبيق، منشوف إذا في بيانات جديدة
+let lastUpdated = null;
+async function refreshView(){
+  if (!VIEW || !KEY_MATCH || document.documentElement.classList.contains('locked')) return;
+  try {
+    const enc = await (await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (enc.updated && enc.updated !== lastUpdated) {
+      const first = lastUpdated === null;
+      lastUpdated = enc.updated;
+      if (!first) { useData(await decryptFile(enc), enc.updated); toast('وصلت بيانات جديدة'); }
+    }
+  } catch {}
+}
+if (VIEW) {
+  refreshView();
+  setInterval(refreshView, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshView(); });
+}
+
+/* ---------- تثبيت كتطبيق (أندرويد) ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installEvt = e;
+  if (!isStandalone()) $('installBtn').hidden = false;
+});
+$('installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  const { outcome } = await installEvt.userChoice;
+  installEvt = null; $('installBtn').hidden = true;
+  if (outcome === 'accepted') toast('انضاف التطبيق لتليفونك');
+});
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
 </script>
 </body>
 </html>
