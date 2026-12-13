@@ -3,9 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>صندوق التخييم</title>
+<title>التخييم</title>
 <meta name="claude:search" content="A dark camping-fund tracker in Arabic for a small group saving monthly toward camping trips. You record each payment per person and month, with installments, payment method and date, and see totals, remaining amount and arrears. Amounts flip between old Syrian pounds, new Syrian pounds and US dollars. Also known as a savings tracker or group contribution ledger.">
 <meta name="theme-color" content="#07151c">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<meta name="apple-mobile-web-app-title" content="التخييم">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>
   // الوضع الفاتح/الغامق: منطبّقه قبل ما ترسم الصفحة لحتى ما يرمش
   try { document.documentElement.dataset.theme = localStorage.getItem('camping-theme') || 'dark'; }
@@ -227,6 +234,9 @@
   .undo-bar button{display:inline-flex; align-items:center; gap:6px; border:0; border-radius:10px; padding:8px 14px; font-weight:800; color:#2a1e00;
                    background:linear-gradient(135deg,#FFD758,#F2B824); white-space:nowrap}
   .undo-bar span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .undo-top{color:var(--gold); border-color:rgba(255,215,88,.4); background:rgba(255,215,88,.08)}
+  .undo-top:hover:not(:disabled){background:rgba(255,215,88,.16)}
+  .undo-top:disabled{opacity:.4; cursor:default; color:var(--muted); border-color:var(--line); background:var(--panel)}
 
   /* ---------- وضع العرض بس ---------- */
   .view-only, .lock-screen{display:none}
@@ -313,7 +323,7 @@
 <div class="lock-screen" id="lockScreen">
   <div class="lock-card">
     <div class="logo" data-ic="tent" data-sz="28"></div>
-    <h2>صندوق رحلات التخييم</h2>
+    <h2>التخييم</h2>
     <p id="lockMsg"></p>
   </div>
 </div>
@@ -322,12 +332,13 @@
   <header class="top">
     <div class="brand">
       <div class="logo" data-ic="tent" data-sz="24"></div>
-      <h1>صندوق رحلات التخييم</h1>
+      <h1>التخييم</h1>
       <span class="view-badge view-only" id="viewBadge"><span data-ic="eye" data-sz="13"></span>للعرض فقط</span>
       <span class="view-badge admin-badge admin-only" id="adminBadge" data-state="pending"><span data-ic="key" data-sz="13"></span><span>عم يحمّل…</span></span>
     </div>
     <div class="top-btns">
       <button class="ghost rate-tab" id="openRate" title="تعديل سعر الدولار"><span data-ic="dollar"></span>الدولار = <b id="rateLabel">15,500</b></button>
+      <button class="ghost undo-top edit-only" id="undoTop" onclick="doUndo()" disabled><span data-ic="undo"></span>تراجع</button>
       <button class="ghost" id="openSettings"><span data-ic="sliders"></span>الإعدادات</button>
       <button class="ghost theme-btn" id="themeBtn" title="بدّل بين الوضع الفاتح والغامق"></button>
     </div>
@@ -621,22 +632,32 @@ function instIndex(p){
 
 /* ---------- زر التراجع: بيطلع 8 ثواني بعد كل تعديل ---------- */
 const snap = () => JSON.stringify(S);
-let undoState = null, undoTimer = null;
+// سجل التراجع: آخر 30 عملية (بيضل لحتى تسكّر الصفحة)
+const undoStack = [];
+let undoTimer = null;
+function updateUndoBtn(){
+  const b = $('undoTop');
+  b.disabled = !undoStack.length;
+  b.title = undoStack.length ? `تراجع عن: ${undoStack[undoStack.length-1].msg}` : 'ما في شي للتراجع عنه';
+}
 function showUndo(msg, before){
-  undoState = before;
+  undoStack.push({ msg, before });
+  if (undoStack.length > 30) undoStack.shift();
+  updateUndoBtn();
   $('undoMsg').textContent = msg;
   $('undoBar').classList.add('show');
   clearTimeout(undoTimer);
   undoTimer = setTimeout(hideUndo, 8000);
 }
-function hideUndo(){ $('undoBar').classList.remove('show'); undoState = null; }
+function hideUndo(){ $('undoBar').classList.remove('show'); }
 function doUndo(){
-  if (!undoState || VIEW) return;
-  S = JSON.parse(undoState); sortPeople();
-  hideUndo();
+  if (!undoStack.length || VIEW) return;
+  const last = undoStack.pop();
+  S = JSON.parse(last.before); sortPeople();
+  hideUndo(); updateUndoBtn();
   save(); render();
   if ($('cellDlg').open && cellCtx) openCell(cellCtx.pid, cellCtx.mi);
-  toast('رجعت متل ما كانت');
+  toast(`رجعت: ${last.msg}`);
 }
 
 function toast(msg){
