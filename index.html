@@ -1047,7 +1047,15 @@ async function loadRemote(){
     useData(await decryptFile(enc), enc.updated);
     if (ADMIN) { setSaveState('error', 'بدّو رمز'); openTokenDlg(); }
   } catch (e) {
-    if (ADMIN && e.message === 'token') { document.documentElement.classList.remove('loading'); toast('رمز GitHub غلط أو خلصت صلاحيته'); openTokenDlg(); return; }
+    if (ADMIN && e.message === 'token') {
+      // الرمز خلص أو غلط: منعرض البيانات من الموقع عادي، ومنطلب رمز جديد للحفظ بس
+      try {
+        const enc = await (await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' })).json();
+        useData(await decryptFile(enc), enc.updated);
+      } catch { document.documentElement.classList.remove('loading'); }
+      setSaveState('error', 'بدّو رمز جديد');
+      toast('رمز GitHub غلط أو خلصت صلاحيته'); openTokenDlg(); return;
+    }
     showLocked('ما قدرت افتح البيانات. تأكد إنك فاتح الرابط الكامل بالزبط متل ما انبعتلك.');
   }
 }
