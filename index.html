@@ -218,6 +218,15 @@
   .toast{position:fixed; bottom:24px; left:50%; transform:translate(-50%,30px); opacity:0; background:#0f2c38; border:1px solid rgba(43,187,215,.45); color:var(--cyan);
          padding:11px 18px; border-radius:12px; font-weight:700; transition:.3s; pointer-events:none; z-index:50}
   .toast.show{opacity:1; transform:translate(-50%,0)}
+  .undo-bar{position:fixed; bottom:24px; left:50%; transform:translate(-50%,30px); opacity:0; pointer-events:none; z-index:60;
+            display:flex; align-items:center; gap:14px; padding:8px 8px 8px 16px; padding-inline-start:16px; border-radius:14px;
+            background:#0f2c38; border:1px solid rgba(43,187,215,.45); color:var(--text); font-weight:700; font-size:14px;
+            box-shadow:0 12px 30px rgba(0,0,0,.35); transition:.3s; max-width:calc(100vw - 24px)}
+  .undo-bar.show{opacity:1; transform:translate(-50%,0); pointer-events:auto}
+  .undo-bar.show ~ .toast{bottom:88px}
+  .undo-bar button{display:inline-flex; align-items:center; gap:6px; border:0; border-radius:10px; padding:8px 14px; font-weight:800; color:#2a1e00;
+                   background:linear-gradient(135deg,#FFD758,#F2B824); white-space:nowrap}
+  .undo-bar span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 
   /* ---------- وضع العرض بس ---------- */
   .view-only, .lock-screen{display:none}
@@ -285,6 +294,7 @@
   :root[data-theme=light] dialog{box-shadow:0 30px 80px rgba(12,39,49,.25)}
   :root[data-theme=light] dialog::backdrop{background:rgba(12,39,49,.35)}
   :root[data-theme=light] .toast{background:#fff; box-shadow:0 10px 30px rgba(12,39,49,.15)}
+  :root[data-theme=light] .undo-bar{background:#fff; box-shadow:0 12px 30px rgba(12,39,49,.18)}
 
   @media (max-width:820px){
     .stats{grid-template-columns:1fr 1fr}
@@ -500,6 +510,10 @@
   </form>
 </dialog>
 
+<div class="undo-bar" id="undoBar" role="status">
+  <span id="undoMsg"></span>
+  <button type="button" id="undoBtn" onclick="doUndo()"><span data-ic="undo" data-sz="15"></span>تراجع</button>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -519,6 +533,7 @@ const PATHS = {
   trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   x:'<path d="M18 6 6 18M6 6l12 12"/>',
   check:'<path d="M20 6 9 17l-5-5"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
   key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
   eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -602,6 +617,26 @@ function instIndex(p){
   const same = S.payments.filter(x => x.personId===p.personId && x.monthIdx===p.monthIdx)
     .sort((a,b) => (a.date||'').localeCompare(b.date||'') || a.ts - b.ts);
   return same.findIndex(x => x.id===p.id) + 1;
+}
+
+/* ---------- زر التراجع: بيطلع 8 ثواني بعد كل تعديل ---------- */
+const snap = () => JSON.stringify(S);
+let undoState = null, undoTimer = null;
+function showUndo(msg, before){
+  undoState = before;
+  $('undoMsg').textContent = msg;
+  $('undoBar').classList.add('show');
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(hideUndo, 8000);
+}
+function hideUndo(){ $('undoBar').classList.remove('show'); undoState = null; }
+function doUndo(){
+  if (!undoState || VIEW) return;
+  S = JSON.parse(undoState); sortPeople();
+  hideUndo();
+  save(); render();
+  if ($('cellDlg').open && cellCtx) openCell(cellCtx.pid, cellCtx.mi);
+  toast('رجعت متل ما كانت');
 }
 
 function toast(msg){
@@ -760,9 +795,10 @@ function updatePreview(){
 }
 
 function addPayment(personId, monthIdx, amount, method, date){
+  const before = snap();
   S.payments.push({ id:uid(), personId, monthIdx, amount, method:method||'كاش', date:date||todayISO(), ts:Date.now() });
   save(); render();
-  toast(`تسجّلت ${fmt(amount)} ل.س لـ ${personName(personId)}`);
+  showUndo(`تسجّلت ${fmt(amount)} ل.س لـ ${personName(personId)}`, before);
 }
 
 /* ---------- events ---------- */
@@ -816,8 +852,9 @@ document.addEventListener('click', e => {
   const p = S.payments.find(x=>x.id===b.dataset.del); if(!p) return;
   askConfirm(`متأكد بدك تحذف دفعة ${fmt(p.amount)} ل.س لـ ${personName(p.personId)}؟`).then(ok => {
     if (!ok) return;
+    const before = snap();
     S.payments = S.payments.filter(x=>x.id!==p.id);
-    save(); render(); toast('انحذفت الدفعة');
+    save(); render(); showUndo('انحذفت الدفعة', before);
     if ($('cellDlg').open && cellCtx) openCell(cellCtx.pid, cellCtx.mi);
   });
 });
@@ -877,8 +914,9 @@ $('rateForm').addEventListener('submit', e => {
   if (VIEW) return;
   const r = rateOld();
   if (!(r > 0)) { $('rateInput').focus(); return; }
+  const before = snap();
   S.settings.usdRate = r; save(); render(); $('rateDlg').close();
-  toast(`صار الدولار = ${fmt(r)} قديمة (${fmtNew(r)} جديدة)`);
+  showUndo(`صار الدولار = ${fmt(r)} قديمة (${fmtNew(r)} جديدة)`, before);
 });
 
 // الإعدادات
@@ -893,13 +931,14 @@ $('openSettings').addEventListener('click', () => {
 $('setForm').addEventListener('submit', e => {
   e.preventDefault();
   if (VIEW) return;
+  const before = snap();
   document.querySelectorAll('#sNames input').forEach(inp => { const p = S.people.find(x=>x.id===inp.dataset.pid); if (p) p.name = inp.value.trim() || p.name; });
   const monthly = parseInt($('sMonthly').value), months = parseInt($('sMonths').value), y = parseInt($('sStartY').value);
   if (monthly > 0) S.settings.monthly = monthly;
   if (months >= 1 && months <= 24) S.settings.months = months;
   if (y >= 2020) S.settings.startY = y;
   S.settings.startM = +$('sStartM').value;
-  sortPeople(); save(); render(); $('setDlg').close(); toast('انحفظت الإعدادات');
+  sortPeople(); save(); render(); $('setDlg').close(); showUndo('انحفظت الإعدادات', before);
 });
 // النسخة الاحتياطية: بتنسخ البيانات (وبتحاول تنزّل ملف إذا المتصفح بيسمح)
 $('exportBtn').addEventListener('click', async () => {
@@ -919,8 +958,9 @@ function importData(text){
   catch { toast('هاد مو نسخة صحيحة من الصندوق'); return; }
   askConfirm('هالشي رح يستبدل البيانات الحالية بالنسخة يلي اخترتها. متأكد؟').then(ok => {
     if (!ok) return;
+    const before = snap();
     S = data; S.settings = { ...DEF_SETTINGS, ...S.settings }; sortPeople();
-    save(); render(); $('impDlg').close(); $('setDlg').close(); toast('رجعت البيانات');
+    save(); render(); $('impDlg').close(); $('setDlg').close(); showUndo('رجعت البيانات من النسخة', before);
   });
 }
 $('importBtn').addEventListener('click', () => { $('impText').value = ''; $('impDlg').showModal(); });
@@ -933,7 +973,8 @@ $('importFile').addEventListener('change', async e => {
 $('resetBtn').addEventListener('click', () => {
   askConfirm('رح تنمسح كل الدفعات المسجّلة (الأسماء والإعدادات بيضلوا). نصيحة: انسخ نسخة احتياطية أول. متأكد؟').then(ok => {
     if (!ok) return;
-    S.payments = []; save(); render(); $('setDlg').close(); toast('انمسحت الدفعات');
+    const before = snap();
+    S.payments = []; save(); render(); $('setDlg').close(); showUndo('انمسحت كل الدفعات', before);
   });
 });
 
