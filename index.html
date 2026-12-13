@@ -264,6 +264,8 @@
   .lock-card .logo{margin:0 auto 14px; width:56px; height:56px}
   .lock-card h2{margin:0 0 10px; font-size:22px}
   .lock-card p{margin:0; color:var(--muted); line-height:1.7}
+  .lock-paste{margin-top:18px}
+  .lock-paste .primary{margin-top:10px}
 
   /* ---------- الوضع الفاتح ---------- */
   .theme-btn{padding:9px 11px}
@@ -328,6 +330,10 @@
     <div class="logo" data-ic="tent" data-sz="28"></div>
     <h2>التخييم</h2>
     <p id="lockMsg"></p>
+    <form class="lock-paste" id="lockForm">
+      <input class="inp" id="lockInput" dir="ltr" autocomplete="off" placeholder="الصق الرابط يلي انبعتلك هون">
+      <button class="primary" type="submit">افتح</button>
+    </form>
   </div>
 </div>
 <div class="wrap">
@@ -1014,6 +1020,13 @@ $('resetBtn').addEventListener('click', () => {
 
 /* ---------- وضع العرض: تحميل البيانات المشفّرة وفكّها ---------- */
 const fromB64u = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+$('lockForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const k = ($('lockInput').value.match(/k=([A-Za-z0-9_-]{20,})/) || [])[1];
+  if (!k) { $('lockMsg').textContent = 'هاد مو الرابط الصح. الصق الرابط الكامل متل ما انبعتلك.'; return; }
+  try { localStorage.setItem(VIEW_KEY_STORE, k); localStorage.removeItem('camping-admin'); } catch {}
+  location.replace(location.pathname); // بيفتح بالمفتاح المحفوظ
+});
 function showLocked(msg){
   $('lockMsg').textContent = msg;
   document.documentElement.classList.add('locked');

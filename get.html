@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تنزيل تطبيق التخييم</title>
+<meta name="theme-color" content="#07151c">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; box-sizing:border-box;
+       font-family:"Tajawal",system-ui,sans-serif; background:#07151c; color:#eef8fb}
+  .card{max-width:420px; text-align:center}
+  img{width:88px; height:88px; border-radius:22px; box-shadow:0 10px 30px rgba(255,215,88,.18)}
+  h1{margin:16px 0 6px; font-size:26px}
+  p{color:#8db3c0; line-height:1.8; margin:6px 0}
+  a.btn{display:inline-block; margin-top:16px; padding:13px 26px; border-radius:14px; font-weight:800; text-decoration:none;
+        color:#2a1e00; background:linear-gradient(135deg,#FFD758,#F2B824)}
+  ol{text-align:right; color:#c9dde4; line-height:2; padding-right:20px; margin:18px 0 0}
+  .warn{color:#ff6b68}
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="icon-192.png" alt="">
+  <h1>تطبيق التخييم</h1>
+  <p id="status">عم يبلّش التنزيل…</p>
+  <a class="btn" id="dl" href="altakhyeem.apk" download="التخييم.apk">إذا ما بلّش، اكبس هون</a>
+  <ol>
+    <li>افتح الملف يلي نزل <b>التخييم.apk</b> واكبس <b>تثبيت</b>.</li>
+    <li>إذا طلب، اسمح بـ <b>تثبيت تطبيقات غير معروفة</b>.</li>
+    <li>إذا طلع تحذير Play Protect، اكبس <b>تثبيت على أي حال</b>.</li>
+    <li>افتح تطبيق <b>التخييم</b> وبتشوف الدفعات.</li>
+  </ol>
+</div>
+<script>
+{
+  // منحفظ مفتاح المشاهدة عالتليفون، لحتى التطبيق يفتح البيانات دغري
+  const k = (location.hash.match(/k=([A-Za-z0-9_-]{20,})/) || [])[1];
+  if (k) {
+    try { localStorage.setItem('camping-view-key', k); localStorage.removeItem('camping-admin'); } catch (e) {}
+    setTimeout(() => { location.href = 'altakhyeem.apk'; }, 400);
+  } else {
+    document.getElementById('status').innerHTML = '<span class="warn">الرابط ناقص. اطلب الرابط الكامل من جديد.</span>';
+    document.getElementById('dl').style.display = 'none';
+  }
+}
+</script>
+</body>
+</html>
